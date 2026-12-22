@@ -15,6 +15,7 @@ function stop(){
 }
 async function start(cb){
  const id=serial;
+ if(!webAudio)throw error(LESSON.lang==='en'?'Recording is unavailable in this browser. If Lockdown Mode is on, open this page in Safari, turn Lockdown Mode off for this website, and reload.':'このブラウザでは録音できません。ロックダウンモードをお使いの場合は、Safari で開き、このサイトだけロックダウンモードをオフにして再読み込みしてください。');
  if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)throw error('HTTPSで開き、マイクを利用できるブラウザをお使いください。');
  try{
   unlock();const c=ctx;
@@ -62,6 +63,16 @@ function playSound(p){
  })
 }
 const AudioEngine=window.AudioContext||window.webkitAudioContext;
+// iPhone のロックダウンモードなど、Web Audio がない環境では <audio> で再生する
+const webAudio=!!(AudioEngine&&window.OfflineAudioContext&&window.AudioWorkletNode);
+let clipPlayer;
+function clip({track,span:[from,len]},rate=1){
+ const a=clipPlayer??=new Audio(),end=from+len;
+ a.src='./voice/'+track+'.mp3?edition=dec22g#t='+from+','+end;
+ a.onloadedmetadata=()=>{a.playbackRate=rate||1;if(Math.abs(a.currentTime-from)>.3)a.currentTime=from};
+ const timer=setInterval(()=>{if(player===a&&!a.seeking&&a.currentTime>=end-.03){a.pause();a.onended?.()}},25);
+ return playSound(a).finally(()=>clearInterval(timer))
+}
 let bus;
 function unlock(){
  if(!AudioEngine)return;
@@ -114,11 +125,13 @@ function sound(arr,rate=1,sr=16000){
 async function sample(item,rate=1){
  const id=serial;unlock();
  if(LESSON.local||item.custom)return speak(item.text,rate);
+ if(!webAudio)return clip(item,rate);
  const arr=await signal(item);if(id!==serial)return;
  return sound(arr,rate,24000);
 }
 async function play(){if(!data)throw error('先に録音してください。');return sound(data)}
 function cue(){
+ if(!webAudio)return Promise.resolve();
  const x=new Float32Array(3100);
  for(let i=0;i<x.length;i++)x[i]=.14*Math.sin(2*Math.PI*(i<1500?660:880)*i/16000)*Math.sin(Math.PI*(i%1550)/1550)**2;
  return sound(x)
